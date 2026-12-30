@@ -2,17 +2,17 @@
 import { detectSensitiveInfo } from '../engine/detection/detectSensitiveInfo'
 import { maskSensitiveInfo } from '../engine/masking/maskSensitiveInfo'
 import { restoreSensitiveInfo } from '../engine/restoration/restoreSensitiveInfo'
-import type {
-  MaskMapping,
-  MaskResult
-} from '../engine/masking/maskSensitiveInfo'
+
+import type { MaskResult } from '../engine/masking/maskSensitiveInfo'
+
+import {
+  createProtectionSession,
+  updateProtectionSession
+} from '../engine/session/protectionSession'
+
+import type { ProtectionSession } from '../engine/session/protectionSession'
 
 console.log('[AgentShield] ChatGPT protection engine loaded.')
-
-type ProtectionSession = {
-  maskedPrompt: string
-  mappings: MaskMapping[]
-}
 
 let protectionPanel: HTMLDivElement | null = null
 let currentResult: MaskResult | null = null
@@ -39,8 +39,11 @@ function createProtectionPanel(): HTMLDivElement {
 
   const heading = document.createElement('div')
   heading.textContent = 'AgentShield Protection'
-  heading.style.fontWeight = 'bold'
-  heading.style.marginBottom = '6px'
+
+  Object.assign(heading.style, {
+    fontWeight: 'bold',
+    marginBottom: '6px'
+  })
 
   const status = document.createElement('div')
   status.id = 'agentshield-status'
@@ -70,21 +73,12 @@ function createProtectionPanel(): HTMLDivElement {
     cursor: 'pointer'
   }
 
-  Object.assign(
-    previewButton.style,
-    buttonStyle
-  )
+  Object.assign(previewButton.style, buttonStyle)
+  Object.assign(copyButton.style, buttonStyle)
 
-  Object.assign(
-    copyButton.style,
-    buttonStyle
-  )
-
-  Object.assign(
-    clearButton.style,
-    buttonStyle,
-    { background: '#b45309' }
-  )
+  Object.assign(clearButton.style, buttonStyle, {
+    background: '#b45309'
+  })
 
   const preview = document.createElement('pre')
   preview.id = 'agentshield-preview'
@@ -114,8 +108,11 @@ function createProtectionPanel(): HTMLDivElement {
 
   const restoreHeading = document.createElement('div')
   restoreHeading.textContent = 'Restore AI response'
-  restoreHeading.style.fontWeight = 'bold'
-  restoreHeading.style.marginBottom = '6px'
+
+  Object.assign(restoreHeading.style, {
+    fontWeight: 'bold',
+    marginBottom: '6px'
+  })
 
   const responseInput = document.createElement('textarea')
   responseInput.id = 'agentshield-response-input'
@@ -137,6 +134,7 @@ function createProtectionPanel(): HTMLDivElement {
   const restoreButton = document.createElement('button')
   restoreButton.type = 'button'
   restoreButton.textContent = 'Restore response'
+
   Object.assign(restoreButton.style, buttonStyle)
 
   const restoreFeedback = document.createElement('div')
@@ -177,10 +175,10 @@ function createProtectionPanel(): HTMLDivElement {
         currentResult.maskedText
       )
 
-      activeSession = {
-        maskedPrompt: currentResult.maskedText,
-        mappings: [...currentResult.mappings]
-      }
+      activeSession = createProtectionSession(
+        currentResult.maskedText,
+        currentResult.mappings
+      )
 
       clearButton.style.display = 'inline-block'
       restoreSection.style.display = 'block'
@@ -188,8 +186,7 @@ function createProtectionPanel(): HTMLDivElement {
       feedback.textContent =
         'Protected prompt copied. Your protection session is active.'
 
-      status.textContent =
-        'Protected prompt session active.'
+      status.textContent = 'Protected prompt session active.'
     } catch {
       feedback.textContent =
         'Clipboard access failed. Copy the preview manually.'
@@ -200,8 +197,7 @@ function createProtectionPanel(): HTMLDivElement {
     const response = responseInput.value
 
     if (!response.trim()) {
-      restoreFeedback.textContent =
-        'Paste an AI response first.'
+      restoreFeedback.textContent = 'Paste an AI response first.'
       restoredOutput.style.display = 'none'
       return
     }
@@ -235,6 +231,13 @@ function createProtectionPanel(): HTMLDivElement {
 
     restoreFeedback.textContent = ''
     restoreSection.style.display = 'none'
+
+    preview.textContent = ''
+    preview.style.display = 'none'
+    previewButton.style.display = 'none'
+    copyButton.style.display = 'none'
+    previewButton.textContent = 'Preview protection'
+
     clearButton.style.display = 'none'
 
     feedback.textContent = 'Protected data cleared.'
@@ -352,12 +355,17 @@ document.addEventListener('input', (event) => {
     return
   }
 
-  // Invalidate old mappings when the user starts a different prompt.
-  if (
-    activeSession &&
-    prompt !== activeSession.maskedPrompt
-  ) {
-    activeSession = null
+  // Update or invalidate the current protection session.
+  const previousSession = activeSession
+
+  activeSession = updateProtectionSession(
+    activeSession,
+    prompt
+  )
+
+  if (previousSession && !activeSession) {
+    currentResult = null
+
     clearButton.style.display = 'none'
     restoreSection.style.display = 'none'
 
@@ -367,7 +375,7 @@ document.addEventListener('input', (event) => {
     restoreFeedback.textContent = ''
   }
 
-  // The exact protected prompt is still in the composer.
+  // Keep the session when the exact protected prompt remains.
   if (
     activeSession &&
     prompt === activeSession.maskedPrompt
@@ -375,6 +383,7 @@ document.addEventListener('input', (event) => {
     currentResult = null
 
     status.textContent = 'Protected prompt session active.'
+
     previewButton.style.display = 'none'
     copyButton.style.display = 'none'
     clearButton.style.display = 'inline-block'
@@ -400,6 +409,7 @@ document.addEventListener('input', (event) => {
     currentResult = null
 
     status.textContent = 'No sensitive information detected.'
+
     previewButton.style.display = 'none'
     copyButton.style.display = 'none'
     clearButton.style.display = 'none'
