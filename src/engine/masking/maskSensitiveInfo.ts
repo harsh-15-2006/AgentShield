@@ -25,6 +25,8 @@ export function maskSensitiveInfo(
   let cursor = 0
   const counters: Record<string, number> = {}
 
+  const sessionId = crypto.randomUUID().replaceAll('-', '')
+
   for (const detection of sorted) {
     if (
       detection.start < cursor ||
@@ -40,7 +42,8 @@ export function maskSensitiveInfo(
 
     counters[category] = (counters[category] || 0) + 1
 
-    const placeholder = `[${category}_${counters[category]}]`
+    const placeholder =
+      `[AS_${sessionId}_${category}_${counters[category]}]`
 
     maskedText += text.slice(cursor, detection.start)
     maskedText += placeholder

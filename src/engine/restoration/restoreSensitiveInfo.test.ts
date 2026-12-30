@@ -45,4 +45,19 @@ describe('restoreSensitiveInfo', () => {
 
     expect(result).toBe('Hello world')
   })
+
+it('does not restore placeholders from another session', () => {
+  const text = '[AS_session1_EMAIL_1]'
+
+  const mappings = [
+    {
+      placeholder: '[AS_session2_EMAIL_1]',
+      originalValue: 'test@example.com',
+      category: 'EMAIL' as const
+    }
+  ]
+
+  expect(restoreSensitiveInfo(text, mappings)).toBe(text)
+})
+
 })

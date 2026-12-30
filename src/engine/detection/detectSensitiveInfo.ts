@@ -16,11 +16,13 @@ const patterns: DetectionPattern[] = [
     regex: /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,
     confidence: 'high'
   },
-    {
+
+  {
     category: 'PHONE',
     regex: /(?<!\w)(?:\+?91[\s.-]?)?[6-9]\d{4}[\s.-]?\d{5}(?!\w)/g,
     confidence: 'high'
-    },
+  },
+
   {
     category: 'API_KEY',
     regex: /\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[A-Za-z0-9_-]{30,})\b/g,
