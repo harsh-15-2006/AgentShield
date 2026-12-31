@@ -3,6 +3,7 @@ export type SensitiveCategory =
   | 'EMAIL'
   | 'PHONE'
   | 'API_KEY'
+  | 'PIN_CODE'
 
 export interface DetectionResult {
   category: SensitiveCategory

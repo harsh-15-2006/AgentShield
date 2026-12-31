@@ -44,4 +44,51 @@ describe('Detection edge cases', () => {
 
     expect(results).toHaveLength(0)
   })
+
+it('detects a six-digit Indian PIN-code candidate', () => {
+  const results = detectSensitiveInfo('My PIN code is 624001')
+
+  expect(
+    results.some(result => result.category === 'PIN_CODE')
+  ).toBe(true)
+})
+
+
+it('does not detect an ordinary six-digit reference number as a PIN code', () => {
+  const results = detectSensitiveInfo('Order reference: 482731')
+
+  expect(
+    results.some(result => result.category === 'PIN_CODE')
+  ).toBe(false)
+})
+
+
+it('detects PIN codes when labelled', () => {
+  const results = detectSensitiveInfo('My PIN code is 624001')
+
+  expect(results.some(
+    result => result.category === 'PIN_CODE'
+  )).toBe(true)
+})
+
+it('does not detect unlabeled six-digit reference numbers', () => {
+  const results = detectSensitiveInfo('Order reference: 482731')
+
+  expect(results.some(
+    result => result.category === 'PIN_CODE'
+  )).toBe(false)
+})
+
+it('returns the correct PIN code character positions', () => {
+  const text = 'My PIN code is 624001'
+  const results = detectSensitiveInfo(text)
+
+  const result = results.find(
+    item => item.category === 'PIN_CODE'
+  )
+
+  expect(result?.value).toBe('624001')
+  expect(text.slice(result!.start, result!.end)).toBe('624001')
+})
+
 })
