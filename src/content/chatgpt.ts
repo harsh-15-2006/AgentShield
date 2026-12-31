@@ -4,6 +4,7 @@ import { maskSensitiveInfo } from '../engine/masking/maskSensitiveInfo'
 import { restoreSensitiveInfo } from '../engine/restoration/restoreSensitiveInfo'
 
 import type { MaskResult } from '../engine/masking/maskSensitiveInfo'
+import type { DetectionResult } from '../types/detection'
 
 import {
   createProtectionSession,
@@ -17,6 +18,10 @@ console.log('[AgentShield] ChatGPT protection engine loaded.')
 let protectionPanel: HTMLDivElement | null = null
 let currentResult: MaskResult | null = null
 let activeSession: ProtectionSession | null = null
+
+let currentPrompt = ''
+let currentDetections: DetectionResult[] = []
+let selectedDetectionIndexes = new Set<number>()
 
 function createProtectionPanel(): HTMLDivElement {
   const panel = document.createElement('div')
@@ -47,6 +52,27 @@ function createProtectionPanel(): HTMLDivElement {
 
   const status = document.createElement('div')
   status.id = 'agentshield-status'
+
+  const reviewList = document.createElement('div')
+  reviewList.id = 'agentshield-review-list'
+
+  Object.assign(reviewList.style, {
+    display: 'none',
+    marginTop: '12px',
+    padding: '10px',
+    borderRadius: '6px',
+    background: '#1e293b'
+  })
+
+  const reviewHeading = document.createElement('div')
+  reviewHeading.textContent = 'Review detected information'
+
+  Object.assign(reviewHeading.style, {
+    fontWeight: 'bold',
+    marginBottom: '8px'
+  })
+
+  reviewList.append(reviewHeading)
 
   const previewButton = document.createElement('button')
   previewButton.type = 'button'
@@ -165,8 +191,9 @@ function createProtectionPanel(): HTMLDivElement {
   })
 
   copyButton.addEventListener('click', async () => {
-    if (!currentResult) {
-      feedback.textContent = 'Scan a prompt before copying.'
+    if (!currentResult || currentResult.mappings.length === 0) {
+      feedback.textContent =
+        'Select at least one detection before copying.'
       return
     }
 
@@ -224,6 +251,9 @@ function createProtectionPanel(): HTMLDivElement {
   clearButton.addEventListener('click', () => {
     activeSession = null
     currentResult = null
+    currentPrompt = ''
+    currentDetections = []
+    selectedDetectionIndexes.clear()
 
     responseInput.value = ''
     restoredOutput.textContent = ''
@@ -232,10 +262,15 @@ function createProtectionPanel(): HTMLDivElement {
     restoreFeedback.textContent = ''
     restoreSection.style.display = 'none'
 
+    reviewList.replaceChildren(reviewHeading)
+    reviewList.style.display = 'none'
+
     preview.textContent = ''
     preview.style.display = 'none'
+
     previewButton.style.display = 'none'
     copyButton.style.display = 'none'
+    copyButton.disabled = false
     previewButton.textContent = 'Preview protection'
 
     clearButton.style.display = 'none'
@@ -255,6 +290,7 @@ function createProtectionPanel(): HTMLDivElement {
   panel.append(
     heading,
     status,
+    reviewList,
     previewButton,
     copyButton,
     clearButton,
@@ -299,6 +335,10 @@ document.addEventListener('input', (event) => {
     '#agentshield-status'
   )
 
+  const reviewList = protectionPanel.querySelector<HTMLDivElement>(
+    '#agentshield-review-list'
+  )
+
   const preview = protectionPanel.querySelector<HTMLPreElement>(
     '#agentshield-preview'
   )
@@ -336,14 +376,13 @@ document.addEventListener('input', (event) => {
   )
 
   if (
-    !status || !preview || !previewButton || !copyButton ||
-    !clearButton || !feedback || !restoreSection ||
+    !status || !reviewList || !preview || !previewButton ||
+    !copyButton || !clearButton || !feedback || !restoreSection ||
     !responseInput || !restoredOutput || !restoreFeedback
   ) {
     return
   }
 
-  // Preserve the session when ChatGPT clears the composer.
   if (!prompt) {
     protectionPanel.style.display =
       activeSession ? 'block' : 'none'
@@ -355,7 +394,6 @@ document.addEventListener('input', (event) => {
     return
   }
 
-  // Update or invalidate the current protection session.
   const previousSession = activeSession
 
   activeSession = updateProtectionSession(
@@ -365,6 +403,9 @@ document.addEventListener('input', (event) => {
 
   if (previousSession && !activeSession) {
     currentResult = null
+    currentPrompt = ''
+    currentDetections = []
+    selectedDetectionIndexes.clear()
 
     clearButton.style.display = 'none'
     restoreSection.style.display = 'none'
@@ -375,7 +416,6 @@ document.addEventListener('input', (event) => {
     restoreFeedback.textContent = ''
   }
 
-  // Keep the session when the exact protected prompt remains.
   if (
     activeSession &&
     prompt === activeSession.maskedPrompt
@@ -384,6 +424,7 @@ document.addEventListener('input', (event) => {
 
     status.textContent = 'Protected prompt session active.'
 
+    reviewList.style.display = 'none'
     previewButton.style.display = 'none'
     copyButton.style.display = 'none'
     clearButton.style.display = 'inline-block'
@@ -393,7 +434,12 @@ document.addEventListener('input', (event) => {
     return
   }
 
-  const detections = detectSensitiveInfo(prompt)
+  currentPrompt = prompt
+  currentDetections = detectSensitiveInfo(prompt)
+
+  selectedDetectionIndexes = new Set(
+    currentDetections.map((_, index) => index)
+  )
 
   responseInput.value = ''
   restoredOutput.textContent = ''
@@ -405,11 +451,14 @@ document.addEventListener('input', (event) => {
   preview.textContent = ''
   previewButton.textContent = 'Preview protection'
 
-  if (detections.length === 0) {
+  reviewList.replaceChildren()
+
+  if (currentDetections.length === 0) {
     currentResult = null
 
     status.textContent = 'No sensitive information detected.'
 
+    reviewList.style.display = 'none'
     previewButton.style.display = 'none'
     copyButton.style.display = 'none'
     clearButton.style.display = 'none'
@@ -419,17 +468,105 @@ document.addEventListener('input', (event) => {
     return
   }
 
-  const result = maskSensitiveInfo(prompt, detections)
-  currentResult = result
+  const reviewHeading = document.createElement('div')
+  reviewHeading.textContent = 'Review detected information'
 
-  const categories = [...new Set(
-    detections.map((item) => item.category)
-  )]
+  Object.assign(reviewHeading.style, {
+    fontWeight: 'bold',
+    marginBottom: '8px'
+  })
+
+  reviewList.append(reviewHeading)
+  reviewList.style.display = 'block'
+
+  const updateProtectedPrompt = () => {
+    const selectedDetections = currentDetections.filter(
+      (_, index) => selectedDetectionIndexes.has(index)
+    )
+
+    currentResult = maskSensitiveInfo(
+      currentPrompt,
+      selectedDetections
+    )
+
+    preview.textContent = currentResult.maskedText
+
+  const selectedCount = selectedDetectionIndexes.size
+  const unselectedCount =
+    currentDetections.length - selectedCount
 
   status.textContent =
-    `${detections.length} sensitive item(s) detected: ${categories.join(', ')}`
+    `${selectedCount} of ${currentDetections.length} detection(s) selected for protection.`
 
-  preview.textContent = result.maskedText
+  copyButton.disabled = selectedCount === 0
+  copyButton.style.opacity = selectedCount === 0 ? '0.5' : '1'
+
+  if (selectedCount === 0) {
+    feedback.textContent =
+      'No information selected. Nothing will be masked.'
+    feedback.style.color = '#f87171'
+  } else if (unselectedCount > 0) {
+    feedback.textContent =
+      `Warning: ${unselectedCount} detected item(s) will remain unprotected in your copied prompt.`
+    feedback.style.color = '#fbbf24'
+  } else {
+    feedback.textContent =
+      'All detected information is selected for protection.'
+    feedback.style.color = '#34d399'
+  }
+  }
+
+  currentDetections.forEach((detection, index) => {
+    const label = document.createElement('label')
+
+    Object.assign(label.style, {
+      display: 'flex',
+      alignItems: 'flex-start',
+      gap: '8px',
+      padding: '7px 0',
+      cursor: 'pointer',
+      borderBottom: '1px solid #334155'
+    })
+
+    const checkbox = document.createElement('input')
+    checkbox.type = 'checkbox'
+    checkbox.checked = true
+    checkbox.style.marginTop = '4px'
+
+    const details = document.createElement('div')
+
+    const category = document.createElement('div')
+    category.textContent = detection.category
+
+    Object.assign(category.style, {
+      fontWeight: 'bold',
+      fontSize: '12px'
+    })
+
+    const value = document.createElement('div')
+    value.textContent = detection.value
+
+    Object.assign(value.style, {
+      color: '#cbd5e1',
+      overflowWrap: 'anywhere'
+    })
+
+    details.append(category, value)
+    label.append(checkbox, details)
+    reviewList.append(label)
+
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) {
+        selectedDetectionIndexes.add(index)
+      } else {
+        selectedDetectionIndexes.delete(index)
+      }
+
+      updateProtectedPrompt()
+    })
+  })
+
+  updateProtectedPrompt()
 
   previewButton.style.display = 'inline-block'
   copyButton.style.display = 'inline-block'
