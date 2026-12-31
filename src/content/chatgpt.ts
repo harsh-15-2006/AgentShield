@@ -2,6 +2,7 @@
 import { detectSensitiveInfo } from '../engine/detection/detectSensitiveInfo'
 import { maskSensitiveInfo } from '../engine/masking/maskSensitiveInfo'
 import { restoreSensitiveInfo } from '../engine/restoration/restoreSensitiveInfo'
+import { preserveDetectionSelections } from '../engine/review/detectionSelection'
 
 import type { MaskResult } from '../engine/masking/maskSensitiveInfo'
 import type { DetectionResult } from '../types/detection'
@@ -434,11 +435,16 @@ document.addEventListener('input', (event) => {
     return
   }
 
+  const previousDetections = currentDetections
+  const previousSelections = selectedDetectionIndexes
+
   currentPrompt = prompt
   currentDetections = detectSensitiveInfo(prompt)
 
-  selectedDetectionIndexes = new Set(
-    currentDetections.map((_, index) => index)
+  selectedDetectionIndexes = preserveDetectionSelections(
+    previousDetections,
+    previousSelections,
+    currentDetections
   )
 
   responseInput.value = ''
@@ -491,29 +497,29 @@ document.addEventListener('input', (event) => {
 
     preview.textContent = currentResult.maskedText
 
-  const selectedCount = selectedDetectionIndexes.size
-  const unselectedCount =
-    currentDetections.length - selectedCount
+    const selectedCount = selectedDetectionIndexes.size
+    const unselectedCount =
+      currentDetections.length - selectedCount
 
-  status.textContent =
-    `${selectedCount} of ${currentDetections.length} detection(s) selected for protection.`
+    status.textContent =
+      `${selectedCount} of ${currentDetections.length} detection(s) selected for protection.`
 
-  copyButton.disabled = selectedCount === 0
-  copyButton.style.opacity = selectedCount === 0 ? '0.5' : '1'
+    copyButton.disabled = selectedCount === 0
+    copyButton.style.opacity = selectedCount === 0 ? '0.5' : '1'
 
-  if (selectedCount === 0) {
-    feedback.textContent =
-      'No information selected. Nothing will be masked.'
-    feedback.style.color = '#f87171'
-  } else if (unselectedCount > 0) {
-    feedback.textContent =
-      `Warning: ${unselectedCount} detected item(s) will remain unprotected in your copied prompt.`
-    feedback.style.color = '#fbbf24'
-  } else {
-    feedback.textContent =
-      'All detected information is selected for protection.'
-    feedback.style.color = '#34d399'
-  }
+    if (selectedCount === 0) {
+      feedback.textContent =
+        'No information selected. Nothing will be masked.'
+      feedback.style.color = '#f87171'
+    } else if (unselectedCount > 0) {
+      feedback.textContent =
+        `Warning: ${unselectedCount} detected item(s) will remain unprotected in your copied prompt.`
+      feedback.style.color = '#fbbf24'
+    } else {
+      feedback.textContent =
+        'All detected information is selected for protection.'
+      feedback.style.color = '#34d399'
+    }
   }
 
   currentDetections.forEach((detection, index) => {
@@ -530,7 +536,7 @@ document.addEventListener('input', (event) => {
 
     const checkbox = document.createElement('input')
     checkbox.type = 'checkbox'
-    checkbox.checked = true
+    checkbox.checked = selectedDetectionIndexes.has(index)
     checkbox.style.marginTop = '4px'
 
     const details = document.createElement('div')
